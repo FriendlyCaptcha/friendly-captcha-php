@@ -65,6 +65,20 @@ function handleLoginRequest() {
 }
 ```
 
+### Sending requests through your own HTTP client
+
+By default the SDK sends requests with cURL. Pass a request function to send them another way, for example through a proxy your framework is configured with. Return `null` if the request failed.
+
+```php
+$config->setRequestFunction(function (string $url, array $headers, string $body, int $connectTimeout, int $timeout) {
+    $response = myHttpClient()->post($url, $headers, $body, $timeout);
+    if ($response === false) {
+        return null;
+    }
+    return ['status' => $response->statusCode, 'body' => $response->body];
+});
+```
+
 ### Retrieving Risk Intelligence
 
 You can retrieve [Risk Intelligence](https://developer.friendlycaptcha.com/docs/v2/risk-intelligence/) data using a token. This data provides detailed information about the risk profile of a request, including network data, geolocation, browser details, and risk scores.
