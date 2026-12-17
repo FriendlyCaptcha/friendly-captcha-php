@@ -6,7 +6,7 @@ namespace FriendlyCaptcha\SDK;
 
 use FriendlyCaptcha\SDK\{ClientConfig, VerifyResult, RiskIntelligenceRetrieveResult, ErrorCodes};
 
-const VERSION = "0.2.3";
+const VERSION = "0.3.0";
 const EU_API_ENDPOINT = "https://eu.frcapi.com";
 const GLOBAL_API_ENDPOINT = "https://global.frcapi.com";
 const SITEVERIFY_PATH = "/api/v2/captcha/siteverify";
@@ -64,34 +64,55 @@ class Client
             return ['errorCode' => ErrorCodes::$FailedToEncodeRequest];
         }
 
+        $headers = array(
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+            'X-Api-Key' => $this->config->apiKey,
+            'Frc-Sdk' => $frcSdk,
+        );
+
+        $requestFunction = $this->config->requestFunction ?: [$this, 'curlRequest'];
+        $result = call_user_func(
+            $requestFunction,
+            $this->resolvedApiEndpoint . $path,
+            $headers,
+            $payload,
+            $this->config->connectTimeout,
+            $this->config->timeout
+        );
+
+        if (!is_array($result) || !isset($result['status'], $result['body'])) {
+            return ['errorCode' => ErrorCodes::$RequestFailed];
+        }
+
+        return ['status' => (int) $result['status'], 'body' => (string) $result['body']];
+    }
+
+    private function curlRequest(string $url, array $headers, string $body, $connectTimeout, $timeout): ?array
+    {
+        $headerLines = array('Content-Length: ' . strlen($body));
+        foreach ($headers as $name => $value) {
+            $headerLines[] = $name . ': ' . $value;
+        }
+
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $this->resolvedApiEndpoint . $path);
+        curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_POST, true);
 
         // Return response instead of outputting
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-        curl_setopt(
-            $ch,
-            CURLOPT_HTTPHEADER,
-            array(
-                'Accept: application/json',
-                'Content-Type: application/json',
-                'Content-Length: ' . strlen($payload),
-                'X-Api-Key: ' . $this->config->apiKey,
-                'Frc-Sdk: ' . $frcSdk,
-            )
-        );
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $this->config->connectTimeout);
-        curl_setopt($ch, CURLOPT_TIMEOUT, $this->config->timeout);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headerLines);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $connectTimeout);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
 
         $resp = curl_exec($ch);
 
         if ($resp === false) {
             // TODO: should we expose `curl_errno($ch)`?
             curl_close($ch);
-            return ['errorCode' => ErrorCodes::$RequestFailed];
+            return null;
         }
 
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);

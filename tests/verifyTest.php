@@ -71,6 +71,62 @@ final class VerifyTest extends TestCase
 
 
 
+    public function testRequestFunctionIsUsed(): void
+    {
+        $calls = array();
+        $opts = new ClientConfig();
+        $opts->setAPIKey("some-key")->setSitekey("some-sitekey")->setApiEndpoint("eu")->setTimeout(7)->setConnectTimeout(3)
+            ->setRequestFunction(function (string $url, array $headers, string $body, int $connectTimeout, int $timeout) use (&$calls) {
+                $calls[] = func_get_args();
+                return ['status' => 200, 'body' => '{"success":true,"data":{"event_id":"ev_123","challenge":{"timestamp":"2024-01-01T00:00:00Z","origin":"https://example.com"}}}'];
+            });
+        $client = new Client($opts);
+        $result = $client->verifyCaptchaResponse("my-response");
+
+        $this->assertCount(1, $calls);
+        list($url, $headers, $body, $connectTimeout, $timeout) = $calls[0];
+        $this->assertEquals("https://eu.frcapi.com/api/v2/captcha/siteverify", $url);
+        $this->assertEquals("some-key", $headers["X-Api-Key"]);
+        $this->assertEquals("application/json", $headers["Content-Type"]);
+        $this->assertStringStartsWith("friendly-captcha-php@", $headers["Frc-Sdk"]);
+        $this->assertEquals(array("response" => "my-response", "sitekey" => "some-sitekey"), json_decode($body, true));
+        $this->assertEquals(3, $connectTimeout);
+        $this->assertEquals(7, $timeout);
+
+        $this->assertTrue($result->wasAbleToVerify());
+        $this->assertTrue($result->shouldAccept());
+        $this->assertEquals(200, $result->status);
+        $this->assertEquals("ev_123", $result->getResponse()->data->event_id);
+    }
+
+    public function testRequestFunctionClientError(): void
+    {
+        $opts = new ClientConfig();
+        $opts->setAPIKey("some-key")->setRequestFunction(function () {
+            return ['status' => 401, 'body' => '{"success":false,"error":{"error_code":"auth_invalid","detail":"invalid key"}}'];
+        });
+        $client = new Client($opts);
+        $result = $client->verifyCaptchaResponse("my-response");
+
+        $this->assertFalse($result->wasAbleToVerify());
+        $this->assertTrue($result->isClientError());
+        $this->assertEquals(401, $result->status);
+    }
+
+    public function testRequestFunctionFailure(): void
+    {
+        $opts = new ClientConfig();
+        $opts->setAPIKey("some-key")->setRequestFunction(function () {
+            return null;
+        });
+        $client = new Client($opts);
+        $result = $client->verifyCaptchaResponse("my-response");
+
+        $this->assertTrue($result->isRequestError());
+        $this->assertTrue($result->shouldAccept());
+        $this->assertEquals(-1, $result->status);
+    }
+
     public static function sdkMockTestsProvider(): array
     {
         $cases = loadSiteverifySDKTestsFromServer(MOCK_SERVER_URL)["tests"];

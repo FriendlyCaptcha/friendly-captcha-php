@@ -16,6 +16,8 @@ class ClientConfig
     public $strict = false;
     public $timeout = 30;
     public $connectTimeout = 20;
+    /** @var callable|null */
+    public $requestFunction = null;
 
     public function __construct()
     {
@@ -112,6 +114,26 @@ class ClientConfig
     public function setTimeout(int $timeout): self
     {
         $this->timeout = $timeout;
+        return $this;
+    }
+
+    /**
+     * Replaces the cURL request the SDK makes by default, for example to send it through your framework's HTTP client
+     * so it uses the proxy configured there.
+     *
+     * The function is called with these arguments:
+     * * `string $url`
+     * * `array $headers`, header names mapped to values
+     * * `string $body`, the JSON request body
+     * * `int $connectTimeout` in seconds
+     * * `int $timeout` in seconds
+     *
+     * It must return `['status' => int, 'body' => string]` when it got an HTTP response of any status, or `null` when
+     * the request failed.
+     */
+    public function setRequestFunction(callable $requestFunction): self
+    {
+        $this->requestFunction = $requestFunction;
         return $this;
     }
 }
