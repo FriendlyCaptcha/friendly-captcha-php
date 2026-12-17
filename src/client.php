@@ -88,7 +88,7 @@ class Client
         return ['status' => (int) $result['status'], 'body' => (string) $result['body']];
     }
 
-    private function curlRequest(string $url, array $headers, string $body, int $connectTimeout, int $timeout): ?array
+    private function curlRequest(string $url, array $headers, string $body, $connectTimeout, $timeout): ?array
     {
         $headerLines = array('Content-Length: ' . strlen($body));
         foreach ($headers as $name => $value) {
